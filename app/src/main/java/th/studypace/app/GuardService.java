@@ -39,11 +39,17 @@ public final class GuardService extends AccessibilityService {
     private GateActivity gate;
     private String gatePackage = "";
     private long requestedAt;
+    private final GateTiming timing = new GateTiming();
+    private final Runnable checkGate = () -> {
+        if (this.ready) reconcile(null);
+    };
     private boolean scheduled;
     private JSONObject apps = new JSONObject();
     private JSONArray tasks = new JSONArray();
     private JSONObject focus;
+    private JSONObject quest;
     private String current = "";
+    private int activeWindow = -1;
     private String keyboard = "";
     private long lastElapsed;
     private long groupRemaining;
@@ -144,6 +150,8 @@ public final class GuardService extends AccessibilityService {
             String focusData = Store.section(this, "focus");
             focus = focusData != null && focusData.startsWith("{") ? new JSONObject(focusData) : null;
             tasks = new JSONArray(Store.section(this, "tasks"));
+            String realm = Store.section(this, "realm");
+            quest = realm.startsWith("{") ? new JSONObject(realm).optJSONObject("gate") : null;
         } catch (JSONException | NullPointerException ignored) {}
         if (exceptionFocusStart != 0 && (focus == null || exceptionFocusStart != focus.optLong("start"))) {
             exceptionEnd = 0;
@@ -176,21 +184,41 @@ public final class GuardService extends AccessibilityService {
             return;
         }
         String foreground = null;
+        int window = -1;
         AccessibilityNodeInfo root = null;
         try {
             root = getRootInActiveWindow();
-            if (root != null && root.getPackageName() != null) foreground = root.getPackageName().toString();
+            if (root != null && root.getPackageName() != null) {
+                foreground = root.getPackageName().toString();
+                window = root.getWindowId();
+            }
         } catch (RuntimeException ignored) {
         } finally {
             if (root != null) root.recycle();
         }
-        if (foreground == null || foreground.equals(keyboard)) foreground = reported;
+        if (foreground == null || foreground.equals(keyboard)) {
+            foreground = reported;
+            window = -1;
+        }
+        // A root can switch during the delayed recheck, before its event arrives.
+        boolean transitioned = window != -1 && activeWindow != window;
+        if (window != -1) activeWindow = window;
+        if (transitioned && current.equals(foreground) && ruleFor(current) != null) {
+            // A browser intent may appear to come straight from the launcher.
+            // A second distinct window in the same visit also signals a handoff.
+            timing.sameAppWindow(current);
+        }
         if (foreground != null && !foreground.equals(keyboard) && !foreground.equals(current)) {
             flushUsage();
             saveMeter();
+            // Cross-app handoffs may include a transient link resolver. Only
+            // package transitions are used, never a URL or window contents.
+            if (ruleFor(foreground) != null) {
+                timing.enteringFromApp(!current.isEmpty() && !protectedPackages.contains(current));
+            }
             current = foreground;
         }
-        evaluate();
+        evaluate(transitioned || current.equals(reported));
     }
 
     private JSONObject app() {
@@ -280,6 +308,8 @@ public final class GuardService extends AccessibilityService {
 
     private JSONObject nextTask() {
         String today = dateFormat.format(new java.util.Date());
+        if (quest != null && today.equals(quest.optString("day"))
+                && (focus == null || !quest.optString("id").equals(focus.optString("taskId")))) return quest;
         JSONObject candidate = null;
         for (int i = 0; i < tasks.length(); i++) {
             JSONObject t = tasks.optJSONObject(i);
@@ -297,32 +327,48 @@ public final class GuardService extends AccessibilityService {
                 (focusing(now) || ("always".equals(rule.optString("mode")) && groupRemaining <= 0));
     }
 
-    private void evaluate() {
+    private void evaluate() { evaluate(false); }
+
+    private void evaluate(boolean windowChange) {
+        main.removeCallbacks(checkGate);
         long now = System.currentTimeMillis();
+        long elapsed = SystemClock.elapsedRealtime();
         if (!screenAvailable || (!gatePackage.isEmpty() && !blocked(gatePackage, now))) closeGate();
-        if (gate == null && requestedAt != 0 && !current.equals(getPackageName()) && !current.equals(gatePackage)
-                && SystemClock.elapsedRealtime() - requestedAt >= 1600L) closeGate();
         if (gate != null && !gate.isFinishing()) {
             renderGate();
-            if (current.equals(getPackageName()) || gate.hasWindowFocus()) return;
+            if (current.equals(getPackageName()) || gate.hasWindowFocus() || current.equals(gatePackage)) return;
         }
-        if (!screenAvailable || !blocked(current, now)) return;
-        if (current.equals(gatePackage) && requestedAt != 0) {
-            // Some vendor builds can suppress a background activity launch. Never leave the feed open.
-            if (gate == null && SystemClock.elapsedRealtime() - requestedAt >= 1600L) goHome();
+        if (gate == null && requestedAt != 0) {
+            // Do not queue more activities during a task transition. Keep the
+            // original fallback for devices that suppress a background launch.
+            if (elapsed - requestedAt < 1600L) return;
+            if (current.equals(gatePackage)) { goHome(); return; }
+            closeGate();
+        }
+        if (!screenAvailable || !blocked(current, now)) {
+            timing.clear();
             return;
         }
+        long delay = timing.delay(current, elapsed, windowChange);
+        if (delay > 0) {
+            main.postDelayed(checkGate, delay);
+            return;
+        }
+        timing.clear();
         flushUsage();
         saveMeter();
         gatePackage = current;
         requestedAt = SystemClock.elapsedRealtime();
         Intent show = new Intent(this, GateActivity.class).putExtra("package", current)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP |
+                        Intent.FLAG_ACTIVITY_NO_ANIMATION);
         try { startActivity(show); } catch (RuntimeException unavailable) { goHome(); }
     }
 
     boolean attachGate(GateActivity activity, String pkg) {
         if (pkg == null || !pkg.equals(gatePackage) || !blocked(pkg, System.currentTimeMillis()) || !canDisplay()) return false;
+        main.removeCallbacks(checkGate);
+        timing.clear();
         if (gate != activity) pageKey = "";
         gate = activity;
         renderGate();
@@ -335,6 +381,7 @@ public final class GuardService extends AccessibilityService {
         page = null;
         pageKey = "";
         if (gatePackage.equals(activity.getIntent().getStringExtra("package"))) {
+            timing.lost(gatePackage, SystemClock.elapsedRealtime());
             gatePackage = "";
             requestedAt = 0;
         }
@@ -351,14 +398,15 @@ public final class GuardService extends AccessibilityService {
         String title = task == null ? "" : task.optString("title");
         String id = task == null ? "" : task.optString(activeFocus ? "taskId" : "id");
         long end = activeFocus ? focus.optLong("end") : 0;
-        String key = gatePackage + "|" + id + "|" + title + "|" + end + "|" + breakMinutes;
+        int questMinutes = task != null && task == quest ? task.optInt("minutes", 0) : 0;
+        String key = gatePackage + "|" + id + "|" + title + "|" + end + "|" + breakMinutes + "|" + questMinutes;
         if (page != null && pageKey.equals(key)) {
             page.updateTime(end - now);
             return;
         }
         String pkg = gatePackage;
         page = new GuardPage(gate, pkg, rule.optString("name", pkg), title, activeFocus,
-                breakMinutes, minutes -> returnToTask(activeFocus, id, title, minutes),
+                breakMinutes, questMinutes, minutes -> returnToTask(activeFocus, id, title, minutes),
                 minutes -> permit(activeFocus, minutes), this::goHome);
         page.updateTime(end - now);
         gate.setContentView(page);
@@ -397,11 +445,8 @@ public final class GuardService extends AccessibilityService {
             decision("open", "เริ่มเวลาพักร่วม");
         }
         saveMeter();
-        Intent open = getPackageManager().getLaunchIntentForPackage(gatePackage);
-        if (open != null) {
-            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-            try { startActivity(open); } catch (RuntimeException ignored) {}
-        }
+        // The gate owns a separate task. Removing it reveals the exact linked
+        // activity beneath it, even when that activity is in the sender's task.
         leaveWindow();
     }
 
@@ -422,6 +467,8 @@ public final class GuardService extends AccessibilityService {
     }
 
     private void closeGate() {
+        main.removeCallbacks(checkGate);
+        timing.clear();
         GateActivity previous = gate;
         gate = null;
         page = null;

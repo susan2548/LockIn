@@ -4,19 +4,19 @@
     <string name="guard_label">Lock In · ตัวช่วยกันไถ</string>
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:windowBackground">#F4F6FB</item>
-        <item name="android:colorAccent">#254DDB</item>
-        <item name="android:statusBarColor">#F4F6FB</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">#F4F6FB</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">#030B18</item>
+        <item name="android:colorAccent">#35EBFF</item>
+        <item name="android:statusBarColor">#030B18</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">#030B18</item>
+        <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
-    <color name="icon_paper">#E4EDFE</color>
+    <color name="icon_paper">#031126</color>
     <style name="GateTheme" parent="@style/AppTheme">
-        <item name="android:windowBackground">#101C3A</item>
-        <item name="android:statusBarColor">#101C3A</item>
-        <item name="android:navigationBarColor">#101C3A</item>
+        <item name="android:windowBackground">#030B18</item>
+        <item name="android:statusBarColor">#030B18</item>
+        <item name="android:navigationBarColor">#030B18</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>

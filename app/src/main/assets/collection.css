@@ -1,0 +1,124 @@
+/* Light is bound to the selected spirit. Character artwork stays offline in the existing atlases. */
+.spirit-light,.spirit-border,.spirit-halo,.spirit-friend,.spirit-core,.spirit-preview,.spirit-swatch,.spirit-voice{isolation:isolate}
+.spirit-light,.spirit-border,.spirit-halo,.spirit-friend{position:absolute;color:var(--glow)}
+.spirit-light,.spirit-border,.spirit-halo{pointer-events:none}
+.spirit-light{width:48%;aspect-ratio:1;right:6%;top:8%;border-radius:50%;mix-blend-mode:screen;
+ background:radial-gradient(closest-side,transparent 61%,color-mix(in srgb,currentColor 30%,transparent) 78%,transparent 92%);
+}
+.spirit-light .spirit-halo{opacity:.84;filter:drop-shadow(0 0 3px currentColor)}
+.spirit-halo{inset:0;width:100%;height:100%;filter:drop-shadow(0 0 4px currentColor)}
+.r-hero .spirit-light{width:36%;top:8%;right:10%}
+.r-hero:is(.tier-B,.tier-A,.tier-S) .spirit-light{right:13%;top:14%}
+.r-hero.tier-C .spirit-light{right:13%;top:14%}
+.player-image .spirit-light{width:43%;right:14%;top:0%}
+.player-image:is(.tier-B,.tier-A,.tier-S) .spirit-light{right:19%;top:0}
+.spirit-border{inset:6px;--corner:22px;z-index:1;opacity:.87}
+.spirit-border i{position:absolute;width:var(--corner);height:var(--corner);border:solid currentColor;border-width:2px 0 0 2px;top:0;left:0;
+ filter:drop-shadow(0 0 5px currentColor);border-top-left-radius:5px}
+.spirit-border i:nth-child(2){inset:0 0 auto auto;transform:rotate(90deg)}
+.spirit-border i:nth-child(3){inset:auto 0 0 auto;transform:rotate(180deg)}
+.spirit-border i:nth-child(4){inset:auto auto 0 0;transform:rotate(-90deg)}
+.spirit-border i:after{content:"";position:absolute;left:3px;top:3px;transform:rotate(45deg);width:5px;height:5px;background:currentColor}
+.spirit-border b{position:absolute;bottom:0;left:15%;width:70%;height:1px;background:linear-gradient(90deg,transparent,currentColor,transparent);box-shadow:0 1px 12px currentColor}
+.spirit-border b:after{content:"";position:absolute;left:50%;width:6px;height:6px;transform:translate(-50%,-46%) rotate(45deg);background:currentColor;box-shadow:0 0 7px currentColor}
+.spirit-border.edge-1 i,.spirit-border.edge-6 i{border-top-left-radius:100%}
+.spirit-border.edge-2 i:after,.spirit-border.edge-5 i:after{width:12px;height:6px;left:2px;top:5px;transform:rotate(-45deg);clip-path:polygon(0 50%,45% 0,100% 50%,45% 100%)}
+.spirit-border.edge-3 i,.spirit-border.edge-5 i{border-style:double;border-width:4px 0 0 4px;border-radius:0}
+.spirit-border.edge-4 i,.spirit-border.edge-6 i{border-top-style:dashed}
+.r-hero .spirit-border{opacity:.68;--corner:15px}
+.r-hero .spirit-border i:after,.player-image .spirit-border i:after{display:none}
+.spirit-friend{right:4%;bottom:6%;width:18%;aspect-ratio:1;z-index:2;display:grid;place-items:center}
+.player-image .spirit-friend{width:22%;bottom:7%}
+.spirit-core{width:100%;height:100%;display:block;position:relative;color:var(--glow);
+ filter:drop-shadow(0 2px 4px #0008) drop-shadow(0 0 7px color-mix(in srgb,currentColor 54%,transparent))}
+.spirit-core:before{content:"";position:absolute;z-index:-1}
+.spirit-core:before{inset:5%;background:currentColor;clip-path:polygon(50% 0,95% 21%,94% 72%,50% 100%,6% 72%,5% 21%)}
+
+.spirit-art,.spirit-wisp{aspect-ratio:1;display:block;pointer-events:none;width:100%;background-size:300% 200%;background-repeat:no-repeat}
+.spirit-core .spirit-art,.spirit-core .spirit-wisp{position:absolute;width:84%;inset:8%;clip-path:polygon(50% 0,95% 21%,94% 72%,50% 100%,6% 72%,5% 21%)}
+.spirit-core .spirit-wisp{background:#071939;padding:7%}
+.spirit-shortcuts,.spirit-tabs,.battle-pager{display:flex;gap:8px}
+.spirit-shortcuts{margin-top:10px}
+.spirit-shortcuts button,.spirit-tabs button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;color:#c9e6ff;background:#0c2341;font-weight:650;border:1px solid #285372;border-radius:7px;font-size:15px}
+.spirit-shortcuts button:first-child{background:linear-gradient(120deg,#23234d,#281a42);border-color:#7654a9;color:#edddff}
+.spirit-shortcuts [data-icon]{display:inline-flex}
+.spirit-shortcuts .icon{width:19px;height:19px}
+.spirit-preview{position:relative;height:clamp(156px,24vh,240px);overflow:hidden;background:radial-gradient(circle at 55% 24%,#0b285a,#020913 80%)}
+.spirit-preview>.rank-art{position:absolute;top:0;left:50%;height:132%;width:auto;transform:translateX(-50%);
+ mask-image:linear-gradient(to right,transparent 4%,#000 32% 79%,transparent);
+ -webkit-mask-image:linear-gradient(to right,transparent 4%,#000 32% 79%,transparent)}
+.spirit-preview .spirit-light{width:auto;height:72%;left:53%;top:2%;right:auto;transform:translateX(-50%)}
+/* Keep the large masked portrait out of the companion's paint region. */
+.spirit-preview{contain:layout paint;isolation:isolate}
+.spirit-preview .spirit-friend{width:min(25%,112px);right:3%;will-change:transform}
+.spirit-preview .spirit-core{filter:none;background:radial-gradient(closest-side,color-mix(in srgb,currentColor 60%,transparent),transparent)}
+.spirit-preview .spirit-info{will-change:transform}
+.spirit-preview .spirit-light{mix-blend-mode:normal}
+.spirit-swatch .spirit-border i,.spirit-swatch .spirit-halo{filter:none}
+.spirit-tabs button,.spirit-grid button{touch-action:manipulation;contain:layout paint}
+.spirit-info{position:absolute;bottom:0;left:0;width:100%;padding:13% 31% 17px 17px;background:linear-gradient(transparent,#020815ed 88%);text-shadow:0 2px 5px #000}
+.spirit-info small{font-size:13px;font-weight:630;color:var(--glow)}
+.spirit-info h3{line-height:1.28;font-size:23px}
+.spirit-tabs{gap:2px;margin:12px 0;background:#040f1f;border-radius:9px;padding:3px}
+.spirit-tabs button{min-height:42px;font-size:15px;background:none;border:1px solid transparent;color:var(--fog)}
+.spirit-tabs [aria-pressed=true]{background:#103452;border-color:#307091;color:var(--aqua)}
+.spirit-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.spirit-grid button{display:block;position:relative;border:1px solid #294360;background:#08182f;border-radius:8px;overflow:hidden}
+.spirit-grid button[aria-pressed=true]{border-color:var(--glow);box-shadow:0 0 0 1px var(--glow)}
+.spirit-swatch{position:relative;display:grid;place-items:center;height:clamp(55px,8vh,76px);overflow:hidden;color:var(--glow);background:radial-gradient(ellipse,#172748,#051123)}
+.spirit-swatch .spirit-halo,.spirit-swatch .spirit-wisp{width:auto;height:80%;inset:10% 0;margin:auto}
+.spirit-swatch .spirit-art{align-self:start;position:absolute;top:0;left:0}
+.spirit-swatch .spirit-border{inset:9px;--corner:16px;background:#0002}
+.spirit-none{font-size:27px;color:var(--fog)}
+.spirit-lock{position:absolute;top:3px;right:3px;padding:2px;width:20px;height:20px;border-radius:5px;color:#dddffc;background:#030c20df}
+.spirit-swatch:has(~.spirit-lock){opacity:.64}
+.spirit-tag{position:relative;display:block;line-height:22px;font-size:12px;font-weight:720;color:#bbd6f0}
+.spirit-grid button[aria-pressed=true] .spirit-tag{color:#040e20;background:var(--glow)}
+.spirit-hint.r-muted{min-height:2.9em;line-height:1.45;font-size:14px;margin:0}
+.spirit-grid button:active,.spirit-tabs button:active{opacity:1}
+.spirit-grid~.r-link:disabled{color:var(--fog);opacity:1;cursor:default}
+.spirit-hint.spirit-warning{color:#ffd39e;font-size:14px}
+.spirit-grid~.r-main:disabled{opacity:.56;cursor:default}
+.spirit-voice{background:#050f21;text-align:center;color:var(--glow);overflow:hidden;margin-bottom:14px}
+.spirit-voice .spirit-art,.spirit-voice .spirit-wisp{width:65%;margin:auto;max-width:264px;mask-image:linear-gradient(transparent,#000 12% 65%,transparent 96%);-webkit-mask-image:linear-gradient(transparent,#000 12% 65%,transparent 96%)}
+.spirit-voice h3{position:relative;color:var(--glow);margin:-36px 0 13px;font-size:23px}
+@media(prefers-reduced-motion:no-preference){
+ .spirit-friend.cheering{animation:spirit-rise .85s ease-out}
+ .spirit-preview .spirit-halo{animation:spirit-turn .52s ease-out}
+ .spirit-voice .spirit-wisp,.spirit-voice .spirit-art{animation:spirit-call .42s ease-out}
+}
+@keyframes spirit-call{from{opacity:.4;transform:scale(.9)}}
+@keyframes spirit-rise{30%{transform:translateY(-8px) scale(1.1);filter:brightness(1.5)}}
+@keyframes spirit-turn{from{opacity:.35;transform:scale(.8) rotate(-30deg)}}
+
+.battle-entry,.battle-reward{display:flex;align-items:center;text-align:left;width:100%;gap:13px;border-bottom:1px solid #254260;padding:10px 0}
+.battle-entry .atlas,.battle-reward .spirit-art{width:65px;flex:none;clip-path:var(--cut)}
+.battle-entry small,.battle-log small,.battle-reward small{display:block;color:var(--fog);font-size:13px;line-height:1.5;font-weight:500}
+.battle-entry [data-icon]{margin-left:auto;color:var(--aqua)}
+.battle-head{margin-top:20px}
+.battle-pager .r-link{flex:1}
+.battle-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:16px 0 12px;text-align:center}
+.battle-stats>div+div{border-left:1px solid #284866}
+.battle-stats b{font-size:clamp(18px,5.2vw,24px);color:var(--aqua);display:block;font-variant-numeric:tabular-nums}
+.battle-stats small{font-size:12px;color:#c5d6ef}
+.battle-log{margin:8px 0 14px;padding:0;list-style:none}
+.battle-log li{display:grid;grid-template-columns:61px minmax(0,1fr) auto;align-items:center;gap:7px;min-height:52px;padding:10px 0;border-bottom:1px solid #1e3856;font-size:15px}
+.battle-log li>small{color:#93bcdd}
+.battle-log b{text-align:right;color:var(--aqua);font-variant-numeric:tabular-nums}
+.battle-log b small{font-size:12px}
+.battle-log .recovered b{color:#ffb497}
+.battle-note{white-space:pre-wrap;border-left:2px solid #724495;padding:8px 12px;margin:12px 0;background:#0d1a34}
+.battle-reward{color:var(--glow);background:linear-gradient(110deg,#161938,#111b33);padding:8px;border:1px solid #4d4b7d;border-radius:8px;font-weight:700;margin-top:14px}
+@media(max-width:359px){
+ .spirit-shortcuts button,.spirit-tabs button{font-size:14px;gap:5px}
+ .spirit-tag{font-size:11px}
+ .spirit-info h3{font-size:20px}
+ .spirit-grid{gap:6px}
+ .battle-log li{font-size:14px;gap:4px;grid-template-columns:56px minmax(0,1fr) auto}
+}
+@media(max-height:710px){
+ .spirit-preview{height:162px}
+ .spirit-swatch{height:48px}
+ .spirit-tabs{margin:7px 0}
+ .spirit-grid~.r-main{margin:7px 0}
+}

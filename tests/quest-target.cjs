@@ -1,0 +1,71 @@
+// Exercise a fresh first quest and a temporary target in an isolated, offline browser.
+const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright');
+const {pathToFileURL}=require('node:url');
+const path=require('node:path'),assert=require('node:assert/strict');
+const url=pathToFileURL(path.resolve(__dirname,'../app/src/main/assets/index.html')).href;
+(async()=>{
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined});
+  try {
+    const p=await browser.newPage({offline:true,locale:'th-TH',timezoneId:'Asia/Bangkok',
+      viewport:{width:320,height:640},isMobile:true,hasTouch:true});
+    p.setDefaultTimeout(8000);
+    const errors=[];
+    p.on('pageerror',e=>errors.push(e.message));
+    const tap=(act,id)=>p.locator('[data-act="'+act+'"]'+(id==null?'':'[data-id="'+id+'"]')+':visible').first().tap();
+    const read=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('pordee-demo')));
+    const text=selector=>p.locator(selector).first().innerText();
+    const preview=()=>text('#amount-preview');
+    const adjust=async(id,n)=>{
+      await tap('rpg-item',id);await tap('rpg-adjust');
+      await p.fill('#day-goal',String(n));await tap('rpg-apply-goal');
+    };
+    await p.clock.install({time:new Date('2026-12-28T11:30:00+07:00')});
+    await p.goto(url);
+    await tap('rpg-preset',1);await tap('rpg-start');
+    const id=(await read()).realm.main;
+    await adjust(id,5);
+    assert.match(await text('.main-mission'),/0 \/ 5 ครั้ง/);
+    await tap('habit-plus',id);await tap('preset-amount',5);
+    assert.match(await preview(),/หลังบันทึก 5 \/ 5 ครั้ง/);
+    assert.match(await preview(),/เป้าปกติ 10 ครั้ง/);
+    await tap('save-amount');await p.reload();
+    assert.match(await text('.main-mission'),/5 \/ 5 ครั้ง/);
+    assert.match(await text('.r-xp'),/^20 /);
+    await tap('nav-today');
+    await tap('habit-plus',id);
+    assert.match(await preview(),/5 \/ 10 ครั้ง/);
+    assert.match(await preview(),/เป้าเควสวันนี้ 5 ครั้ง/);
+    await tap('close');await tap('nav-quests');
+    await tap('rpg-item',id);await tap('rpg-amount');await tap('edit-last-amount');
+    await p.fill('#habit-amount','3');
+    assert.match(await preview(),/หลังบันทึก 3 \/ 5 ครั้ง/);
+    await tap('save-amount');
+    assert.equal((await read()).events.length,1);
+    assert.match(await text('.main-mission'),/3 \/ 5 ครั้ง/);
+    await tap('habit-plus',id);await tap('preset-amount',2);
+    assert.match(await preview(),/หลังบันทึก 5 \/ 5 ครั้ง/);
+    await tap('save-amount');
+    assert.equal((await read()).habits.find(x=>x.id===id).goal,10);
+    await tap('rpg-item',id);await tap('rpg-amount');await tap('preset-amount',5);
+    await p.clock.fastForward(86400000);
+    assert.equal(await p.locator('#habit-amount').count(),0);
+    assert.equal((await read()).events.length,2);
+    await p.reload();
+    await tap('habit-plus',id);await tap('preset-amount',10);
+    assert.equal(await preview(),'หลังบันทึก 10 / 10 ครั้ง');
+    await tap('close');
+    await tap('rpg-add');await tap('rpg-template',15);await tap('rpg-create-template');
+    const run=(await read()).habits.at(-1);
+    assert.equal(run.unit,'กม.');
+    await adjust(run.id,1.25);
+    await tap('habit-plus',run.id);
+    await p.locator('#amount-unit').evaluate(e=>{e.value='1';e.dispatchEvent(new Event('change',{bubbles:true}))});
+    await tap('preset-amount',1250);
+    assert.match(await preview(),/1\.25 \/ 1\.25 กม\./);
+    assert.equal(await p.locator('#amount-presets').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    await tap('save-amount');
+    assert.equal((await read()).events.at(-1).value,1.25);
+    assert.deepEqual(errors,[]);
+    console.log('PASS daily target, planner, last-entry correction, remaining amount, next day and unit conversion');
+  } finally {await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1});

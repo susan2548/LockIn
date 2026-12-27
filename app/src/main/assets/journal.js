@@ -312,9 +312,10 @@
     if(m) zone.querySelector('[data-jmetric]').onchange=function(e){
       trendMetric=e.target.value;
       repaint();
-      zone.querySelector('[data-jmetric]').focus({preventScroll:true});
+      zone.querySelector('[data-picker=metric], [data-jmetric]').focus({preventScroll:true});
     };
     zone.querySelector('[data-jsave]').onclick=function(){ showExport(s,m,new Date(cursor),history); };
+    if(window.Pordee && window.Pordee.enhance)window.Pordee.enhance(zone);
   }
   function render(container,state,route) {
     if(!container || !state)return;

@@ -1,4 +1,8 @@
 work/
+.codex-attachments/
+node_modules/
+.env
+.env.*
 __pycache__/
 *.py[cod]
 *.jks

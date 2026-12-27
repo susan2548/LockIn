@@ -53,7 +53,7 @@ def get_signer(work):
     return key, "studypace", env
 
 
-def build(out, api, tools_version):
+def build(out, api, tools_version, preview=False):
     sdk = find_sdk()
     build_tools = sdk / "build-tools" / tools_version
     jar = sdk / "platforms" / f"android-{api}" / "android.jar"
@@ -79,7 +79,15 @@ def build(out, api, tools_version):
             resources = [tmp / "resources.zip"]
             run(aapt, "compile", "--dir", APP / "res", "-o", *resources)
         unsigned = tmp / "resources.apk"
-        run(aapt, "link", "-I", jar, "--manifest", APP / "AndroidManifest.xml",
+        manifest = APP / "AndroidManifest.xml"
+        if preview:
+            # Keep the installed app and its private database intact.
+            xml = manifest.read_text(encoding="utf-8").replace('android:taskAffinity="th.studypace.app.gate"', 'android:taskAffinity="th.studypace.shadow.gate"')
+            xml = xml.replace('android:label="@string/app_name"', 'android:label="LockIn Shadow"').replace('android:label="@string/guard_label"', 'android:label="LockIn Shadow · ตัวช่วยกันไถ"')
+            manifest = tmp / "AndroidManifest.xml"
+            manifest.write_text(xml, encoding="utf-8")
+        run(aapt, "link", "-I", jar, "--manifest", manifest,
+            *(["--rename-manifest-package", "th.studypace.shadow"] if preview else []),
             "--java", generated, "-A", APP / "assets", "-o", unsigned, *resources)
         src = sorted((APP / "java").rglob("*.java")) + list(generated.rglob("*.java"))
         bootclasspath = os.pathsep.join(map(str, (build_tools / "core-lambda-stubs.jar", jar)))
@@ -120,8 +128,10 @@ def build(out, api, tools_version):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, default=ROOT / "outputs/LockIn.apk")
+    parser.add_argument("--preview", action="store_true", help="Build a side-by-side preview for testing.")
+    parser.add_argument("--out", type=Path)
     parser.add_argument("--api", default="35")
     parser.add_argument("--build-tools", default="35.0.0")
     args = parser.parse_args()
-    build(args.out.resolve(), args.api, args.build_tools)
+    filename = "LockIn-Shadow.apk" if args.preview else "LockIn.apk"
+    build((args.out or ROOT / "outputs" / filename).resolve(), args.api, args.build_tools, args.preview)

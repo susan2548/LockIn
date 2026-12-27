@@ -55,7 +55,7 @@ public class Alerts extends BroadcastReceiver {
             this.time = time;
             this.grace = grace;
         }
-        boolean routine() { return "task".equals(kind) || "habit".equals(kind); }
+        boolean routine() { return "task".equals(kind) || "habit".equals(kind) || "trial".equals(kind); }
     }
 
     @Override public void onReceive(Context context, Intent intent) {
@@ -110,7 +110,19 @@ public class Alerts extends BroadcastReceiver {
             // Include the start of a new week even when a weekly goal was already met.
             for (int add = -1; add <= 8; add++) {
                 LocalDate day = today.plusDays(add);
-                if (logged(habit, events, day, zone) >= goal) continue;
+                JSONObject realm = data.optJSONObject("realm");
+                JSONObject plan = realm != null && day.toString().equals(realm.optString("date"))
+                        ? realm.optJSONObject("plan") : null;
+                if (plan != null && (hasId(plan.optJSONArray("off"), id) || hasId(plan.optJSONArray("hidden"), id))) continue;
+                JSONObject program = realm == null ? null : realm.optJSONObject("program");
+                if (plan == null && program != null && hasId(program.optJSONArray("managed"), id)) {
+                    JSONArray days = program.optJSONArray("week");
+                    if (days != null && !hasId(days.optJSONArray(day.getDayOfWeek().getValue()-1), id)) continue;
+                }
+                JSONObject goals = plan == null ? null : plan.optJSONObject("goals");
+                double target = goals == null ? goal : goals.optDouble(id, goal);
+                if (plan != null && id.equals(plan.optString("main")) && !plan.optBoolean("scheduled")) continue;
+                if (logged(habit, events, day, zone) + 1e-9 >= target) continue;
                 String key = "habit/" + id + "/" + day;
                 put(items, new Item(key, "habit", id, habit.optString("title", "กิจวัตร"),
                     "บันทึกปริมาณที่ทำได้ · " + unit, "habit-log:" + id,
@@ -121,6 +133,21 @@ public class Alerts extends BroadcastReceiver {
         JSONObject rules = data.optJSONObject("rules");
         if (rules == null) rules = new JSONObject();
         LocalTime recap = parseTime(rules.optString("dailyTime", "22:30"));
+        JSONObject game = data.optJSONObject("realm");
+        JSONObject trial = game == null ? null : game.optJSONObject("trial");
+        if (trial != null && "final".equals(trial.optString("stage")) && game.optBoolean("remindFinal")) {
+            try {
+                LocalDate due = LocalDate.parse(trial.getString("due"));
+                if (!today.isAfter(due)) {
+                    String id = trial.optString("id");
+                    put(items, new Item("trial/" + id, "trial", id, "ภารกิจปิดฉากวันสุดท้าย",
+                            "ทำให้สำเร็จก่อนเที่ยงคืนเพื่อเลื่อนแรงก์", "trial:" + id,
+                            epoch(due, LocalTime.of(18, 0), zone), 6 * 60 * MINUTE));
+                }
+            } catch (org.json.JSONException | java.time.DateTimeException invalidDate) {
+                Log.w("PordeeAlerts", "Skipping invalid trial date");
+            }
+        }
         if (recap != null) {
             for (int add = -1; add <= 1; add++) {
                 LocalDate day = today.plusDays(add);
@@ -171,7 +198,7 @@ public class Alerts extends BroadcastReceiver {
                 if (focus != null && now >= focus.optLong("start") && now < focusEnd)
                     when = Math.max(when, quietUntil(focusEnd, quietStart, quietEnd, zone));
             }
-            if ("habit".equals(item.kind) && !dateAt(Math.max(when, now), zone).equals(dateAt(item.time, zone))
+            if (("habit".equals(item.kind) || "trial".equals(item.kind)) && !dateAt(Math.max(when, now), zone).equals(dateAt(item.time, zone))
                 && when <= now) continue;
             if (when > now) {
                 next = Math.min(next, when);
@@ -199,7 +226,7 @@ public class Alerts extends BroadcastReceiver {
         for (StatusBarNotification posted : manager.getActiveNotifications()) {
             String key = posted.getTag();
             if (key == null || posted.getId() != 1) continue;
-            if (!(key.startsWith("task/") || key.startsWith("habit/") || key.startsWith("focus/"))) continue;
+            if (!(key.startsWith("task/") || key.startsWith("habit/") || key.startsWith("focus/") || key.startsWith("trial/"))) continue;
             Item item = items.get(key);
             if (item == null || ("habit".equals(item.kind) && today.isAfter(dateAt(item.time, zone))))
                 manager.cancel(key, posted.getId());
@@ -304,6 +331,10 @@ public class Alerts extends BroadcastReceiver {
         JSONArray result = obj.optJSONArray(key);
         return result == null ? new JSONArray() : result;
     }
+    private static boolean hasId(JSONArray ids, String id) {
+        if (ids != null) for (int i=0; i<ids.length(); i++) if (id.equals(ids.optString(i))) return true;
+        return false;
+    }
     private static LocalDate parseDay(String str) {
         try { return LocalDate.parse(str); } catch (DateTimeParseException e) { return null; }
     }
@@ -335,10 +366,14 @@ public class Alerts extends BroadcastReceiver {
         java.math.BigDecimal count = java.math.BigDecimal.ZERO;
         for (int i = 0; i < events.length(); i++) {
             JSONObject e = events.optJSONObject(i);
-            if (e == null || !"habit".equals(e.optString("type")) || !id.equals(e.optString("id"))) continue;
+            if (e == null || !id.equals(e.optString("id"))) continue;
+            boolean focus = "focus".equals(e.optString("type")) &&
+                    habit.optString("unit").matches("(?i)นาที|min|minutes?");
+            if (!focus && !"habit".equals(e.optString("type"))) continue;
             if (!e.optString("unit").isEmpty() && !e.optString("unit").equals(habit.optString("unit"))) continue;
             long at = e.optLong("at");
-            if (at >= from && at < until) count=count.add(java.math.BigDecimal.valueOf(e.optDouble("value", 1)));
+            if (at >= from && at < until) count=count.add(java.math.BigDecimal.valueOf(
+                    e.optDouble("value", 1) / (focus ? 60d : 1d)));
         }
         return count.round(java.math.MathContext.DECIMAL64).doubleValue();
     }

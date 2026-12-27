@@ -31,7 +31,7 @@ public final class Store extends SQLiteOpenHelper {
         d.execSQL("CREATE INDEX by_usage ON events(type,pkg,day)");
         d.execSQL("CREATE INDEX by_item ON events(type,item,seq)");
         save(d, "tasks","[]");
-        save(d, "habits","[{\"id\":\"water\",\"title\":\"ดื่มน้ำ\",\"unit\":\"แก้ว\",\"goal\":6,\"period\":\"day\",\"time\":\"\"},{\"id\":\"exercise\",\"title\":\"ออกกำลังกาย\",\"unit\":\"ครั้ง\",\"goal\":2,\"period\":\"week\",\"time\":\"\"}]");
+        save(d, "habits","[{\"id\":\"water\",\"title\":\"ดื่มน้ำ\",\"unit\":\"แก้ว\",\"goal\":6,\"period\":\"day\",\"time\":\"\"},{\"id\":\"exercise\",\"title\":\"ดึงข้อ\",\"unit\":\"ครั้ง\",\"goal\":2,\"period\":\"week\",\"time\":\"\"}]");
         save(d, "rules","{\"apps\":{},\"breakMinutes\":5,\"dailyTime\":\"22:30\",\"quietStart\":\"\",\"quietEnd\":\"\"}");
         save(d, "focus","null");
     }
@@ -63,6 +63,8 @@ public final class Store extends SQLiteOpenHelper {
             result.put("tasks",new JSONArray(get(d,"tasks")));
             result.put("habits",new JSONArray(get(d,"habits")));
             result.put("rules",new JSONObject(get(d,"rules")));
+            String realm = get(d,"realm");
+            if (!"null".equals(realm)) result.put("realm",new JSONObject(realm));
             JSONArray events=new JSONArray();
             try (Cursor cr=d.rawQuery("SELECT type,at,item,title,value,note,pkg,unit,day,session,icon,seq FROM events ORDER BY at,seq",null)) {
                 while(cr.moveToNext()) {
@@ -103,12 +105,57 @@ public final class Store extends SQLiteOpenHelper {
                         append(d,"note",id,title,1,note,"","",at,"",null);
                 }
             } else if ("habits".equals(k)) { new JSONArray(json); }
-            else if ("rules".equals(k)) { new JSONObject(json); }
+            else if ("rules".equals(k) || "realm".equals(k)) { new JSONObject(json); }
             else throw new IllegalArgumentException("Unknown section");
             save(d,k,json);
             d.setTransactionSuccessful();
         } finally { d.endTransaction(); }
         changed(c);
+    }
+    static void savePlan(Context c,String realm,String habits) throws JSONException {
+        new JSONObject(realm);
+        new JSONArray(habits);
+        SQLiteDatabase d=db(c);
+        d.beginTransaction();
+        try {
+            save(d,"habits",habits);
+            save(d,"realm",realm);
+            d.setTransactionSuccessful();
+        } finally { d.endTransaction(); }
+        changed(c);
+    }
+    // Consume one set token and advance the session in the same transaction as the log.
+    static boolean recordSet(Context c,String realm,JSONObject event) throws JSONException {
+        JSONObject next=new JSONObject(realm);
+        double value=event.getDouble("value");
+        if(!Double.isFinite(value)||value<=0||value>99999)return false;
+        SQLiteDatabase d=db(c);
+        d.beginTransaction();
+        try {
+            long at=System.currentTimeMillis();
+            JSONObject prev=new JSONObject(get(d,"realm")).getJSONObject("training");
+            String token=prev.getString("token");
+            if(!day(at).equals(prev.getString("date")) || !token.equals(event.getString("session"))
+                    || prev.optLong("restEnd")>at || !day(at).equals(next.getString("date")))return false;
+            JSONObject move=prev.getJSONArray("moves").getJSONObject(prev.getInt("index"));
+            String id=move.getString("id"),unit=move.getString("unit");
+            if(!id.equals(event.getString("id"))||!unit.equals(event.getString("unit")))return false;
+            JSONObject active=next.optJSONObject("training");
+            if(active!=null && token.equals(active.optString("token")))return false;
+            JSONArray habits=new JSONArray(get(d,"habits"));
+            JSONObject habit=null;
+            for(int i=0;i<habits.length();i++){
+                JSONObject item=habits.getJSONObject(i);
+                if(id.equals(item.optString("id")) && unit.equals(item.optString("unit"))
+                        && "day".equals(item.optString("period"))){habit=item;break;}
+            }
+            if(habit==null)return false;
+            append(d,"habit",id,habit.getString("title"),value,"","",unit,at,token,habit.optString("icon"));
+            save(d,"realm",realm);
+            d.setTransactionSuccessful();
+        } finally { d.endTransaction(); }
+        changed(c);
+        return true;
     }
     private static String day(long at) { return new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date(at)); }
     private static void append(SQLiteDatabase d,String type,String id,String title,double value,String note,String pkg,String unit,long at,String session,String icon) {

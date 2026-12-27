@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.lockin.widgets" android:versionCode="1">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+    <uses-permission android:name="android.permission.BIND_APPWIDGET"/>
+    <queries><package android:name="th.studypace.shadow"/></queries>
+    <application android:label="Widget fixture" android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name=".Host" android:exported="true"/>
+    </application>
+</manifest>

@@ -39,7 +39,8 @@ public class MainActivity extends Activity {
         if(saved!=null) pendingRoute=saved.getString("pendingRoute","");
         else readRoute(getIntent());
         web=new WebView(this);
-        web.setBackgroundColor(Color.rgb(244,246,251));
+        ((LockInApplication)getApplication()).webViewStarted(web);
+        web.setBackgroundColor(Color.rgb(3,11,24));
         WebSettings ws=web.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setAllowFileAccess(false);
@@ -61,7 +62,8 @@ public class MainActivity extends Activity {
                     if(path!=null && path.matches("/[a-zA-Z0-9_.-]+") && !path.contains("..")) {
                         String name=path.substring(1);
                         String mime=name.endsWith(".html")?"text/html":name.endsWith(".css")?"text/css":name.endsWith(".js")?"text/javascript":name.endsWith(".webp")?"image/webp":name.endsWith(".svg")?"image/svg+xml":name.endsWith(".woff2")?"font/woff2":"application/octet-stream";
-                        try{return new WebResourceResponse(mime,"UTF-8",getAssets().open(name));}catch(IOException ignored){}
+                        if(name.endsWith(".png")) mime="image/png";
+                        try{return new WebResourceResponse(mime,mime.startsWith("text/")?"UTF-8":null,getAssets().open(name));}catch(IOException ignored){}
                     }
                 }
                 return new WebResourceResponse("text/plain","UTF-8",404,"Not Found",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
@@ -101,7 +103,15 @@ public class MainActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);readRoute(intent);callResume();}
     @Override protected void onSaveInstanceState(Bundle bundle){super.onSaveInstanceState(bundle);bundle.putString("pendingRoute",pendingRoute);}
-    @Override protected void onResume(){super.onResume();callResume();}
+    @Override protected void onResume(){
+        super.onResume();
+        if(web!=null)web.onResume();
+        callResume();
+    }
+    @Override protected void onPause(){
+        if(web!=null)web.onPause();
+        super.onPause();
+    }
     private void callResume(){if(ready && web!=null)web.evaluateJavascript("if(window.onNativeResume)window.onNativeResume()",null);}
     @Override public void onBackPressed(){
         if(!ready){super.onBackPressed();return;}
@@ -113,8 +123,29 @@ public class MainActivity extends Activity {
             Toast.makeText(this,"แตะบันทึกรูปอีกครั้งเพื่อเก็บภาพลงเครื่อง",Toast.LENGTH_LONG).show();
         if(request==NOTIFY) Alerts.reschedule(this);
     }
-    @Override protected void onDestroy(){ready=false;if(web!=null){web.removeJavascriptInterface("Native");web.destroy();}super.onDestroy();}
+    @Override protected void onDestroy(){
+        ready=false;
+        if(web!=null){
+            web.removeJavascriptInterface("Native");
+            android.view.ViewParent parent=web.getParent();
+            if(parent instanceof android.view.ViewGroup)((android.view.ViewGroup)parent).removeView(web);
+            web.destroy();
+            web=null;
+        }
+        super.onDestroy();
+    }
     private class Bridge {
+        @JavascriptInterface public void updateWidget(String snapshot){
+            ShadowWidget.publish(getApplicationContext(), snapshot);
+        }
+        @JavascriptInterface public void savePlan(String realm,String habits){
+            try{Store.savePlan(MainActivity.this,realm,habits);}
+            catch(JSONException e){throw new IllegalArgumentException("Invalid weekly plan",e);}
+        }
+        @JavascriptInterface public boolean recordSet(String realm,String event){
+            try{return Store.recordSet(MainActivity.this,realm,new JSONObject(event));}
+            catch(JSONException e){return false;}
+        }
         @JavascriptInterface public String getState(){return Store.read(MainActivity.this).toString();}
         @JavascriptInterface public void put(String key,String value){
             try{Store.put(MainActivity.this,key,value);}catch(JSONException e){throw new IllegalArgumentException("Invalid planner item",e);}

@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var page = document.getElementById("page"), overlay = document.getElementById("modal"), tab = "today", filter = "now", modal = "", detail = "", journalRoute = "", toastTimer = 0, bridge = window.Native;
+  var page = document.getElementById("page"), overlay = document.getElementById("modal"), tab = "quests", filter = "now", modal = "", detail = "", journalRoute = "", toastTimer = 0, bridge = window.Native;
   var state, appList = [], appSearch = "", previousButton = null;
   function el(id) {
     return document.getElementById(id);
@@ -48,12 +48,17 @@
     });
   }
   function icon(n) {
-    return "<span aria-hidden=\"true\" data-icon=\"" + h(n) + "\"></span>";
+    return "<span aria-hidden=\"true\" data-icon=\"" + h(n) + "\">" + iconPath(n) + "</span>";
   }
   function id() {
     return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 9);
   }
   var paths = {
+    player: "M12 3a4 4 0 1 0 .01 0M4 21v-2a6 6 0 0 1 6-5h4a6 6 0 0 1 6 5v2z",
+    flame: "M13 2c2 5-1 6 2 9l3-4c6 8 1 15-6 15C4 22 2 14 6 9l2 3c3-2 5-6 5-10Z M9 19l3-5 3 5",
+    bolt: "M14 2L4 14h7l-1 8 10-12h-7Z",
+    edit: "M12 5H4v15h15v-8M10 14l1-4 8-8 3 3-8 8Z",
+    crown: "M3 6l5 4 4-7 4 7 5-4-3 12H6zM7 21h10",
     settings: "M4 6h16 M4 12h16 M4 18h16 M9 3v6 M16 9v6 M8 15v6",
     plus: "M12 5v14 M5 12h14",
     sun: "M3 16h18 M4 20h16 M6 16a6 6 0 0 1 12 0 M12 3v3 M4.2 7.5l2.2 2 M19.8 7.5l-2.2 2",
@@ -70,26 +75,16 @@
     note: "M5 19l3.8-.8L19 7l-3.3-3.1L5.6 15z M14 6l3.2 3.2",
     calendar: "M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M4 10h16 M8 3v4 M16 3v4"
   };
+  // A currentColor SVG follows tab selection without a computed-style read
+  // and a new canvas for every button on every render.
+  function iconPath(n) {
+    return paths[n]?'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[n]+'"/></svg>':"";
+  }
   function paintIcons(root) {
-    (root || document).querySelectorAll("[data-icon]").forEach(function (span) {
-      if (span.firstChild)
-        return;
-      var n = span.dataset.icon;
-      if (!paths[n])
-        return;
-      var cv = document.createElement("canvas");
-      cv.width = cv.height = 66;
-      cv.className = "icon";
-      span.appendChild(cv);
-      var ctx = cv.getContext("2d");
-      if (!ctx)
-        return;
-      ctx.scale(66 / 24, 66 / 24);
-      ctx.lineWidth = 1.65;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = getComputedStyle(span).color;
-      ctx.stroke(new Path2D(paths[n]));
+    pickers.orphan();
+    pickers.enhance(root || document);
+    (root || document).querySelectorAll("[data-icon]:empty").forEach(function (span) {
+      span.innerHTML=iconPath(span.dataset.icon);
     });
   }
   function seed() {
@@ -106,7 +101,7 @@
         },
         {
           id: "exercise",
-          title: "ออกกำลังกาย",
+          title: "ดึงข้อ",
           unit: "ครั้ง",
           goal: 2,
           period: "week",
@@ -131,13 +126,25 @@
       try {
         state = parse(localStorage.getItem("pordee-demo"), null) || seed();
       } catch (e) {
-        state = seed();
+        state = state || seed();
       }
     }
     state.events = state.events || [];
+    if (!bridge && state.focus && Date.now() >= state.focus.end && !state.focus.recorded) {
+      recordLocalFocus(state.focus);
+      saveLocal();
+    }
     state.rules = state.rules || seed().rules;
     state.rules.apps = state.rules.apps || {};
     return state;
+  }
+  // Match only the original, untouched starter. Never relabel old activity.
+  function updateStarter() {
+    var x=getHabit("exercise");
+    if(!x || x.title!=="ออกกำลังกาย" || x.period!=="week" || x.goal!==2 || x.unit!=="ครั้ง" ||
+       x.time!=="" || "icon" in x || state.events.some(e=>e.id===x.id) ||
+       state.habits.some(h=>h.title==="ดึงข้อ"))return;
+    put("habits",state.habits.map(h=>h===x?Object.assign({},h,{title:"ดึงข้อ"}):h));
   }
   function saveLocal() {
     if (!bridge)
@@ -186,7 +193,6 @@
     e.at = e.at || Date.now();
     if (bridge) {
       bridge.addEvent(JSON.stringify(e));
-      read();
     } else {
       state.events.push(e);
       saveLocal();
@@ -227,7 +233,9 @@
     detail = ref || "";
     overlay.hidden = false;
     document.body.classList.add("modal-open");
-    overlay.innerHTML = "<section class=\"sheet\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"sheet-title\"><div class=\"grip\"></div><div class=\"sheet-head\"><h2 id=\"sheet-title\">" + h(title) + "</h2><button class=\"icon-button\" data-act=\"close\" aria-label=\"ปิด\">" + icon("close") + "</button></div>" + html + "</section>";
+    var content=typeof html==="string"?html:"";
+    overlay.innerHTML = "<section class=\"sheet\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"sheet-title\"><div class=\"grip\"></div><div class=\"sheet-head\"><h2 id=\"sheet-title\">" + h(title) + "</h2><button class=\"icon-button\" data-act=\"close\" aria-label=\"ปิด\">" + icon("close") + "</button></div>" + content + "</section>";
+    if(typeof html!=="string")overlay.firstElementChild.appendChild(html);
     paintIcons(overlay);
     var head = overlay.querySelector(".sheet-head button");
     if (head)
@@ -261,31 +269,42 @@
       saveLocal();
     }
   }
+  function recordLocalFocus(f) {
+    if (f.recorded) return;
+    var until = Math.min(Date.now(), f.end);
+    for (var cursor=f.start;cursor<until;) {
+      var midnight=new Date(cursor);
+      midnight.setHours(24,0,0,0);
+      var end=Math.min(midnight.getTime(),until);
+      state.events.push({type:"focus",at:cursor,day:key(new Date(cursor)),session:String(f.start),
+        title:f.title,id:f.taskId,value:(end-cursor)/1000});
+      cursor=end;
+    }
+    f.recorded=true;
+  }
   function endFocus() {
     if (bridge) {
       bridge.finishFocus();
       read();
     } else if (state.focus) {
-      var f = state.focus;
-      state.events.push({
-        type: "focus",
-        at: Math.min(Date.now(), f.end),
-        title: f.title,
-        id: f.taskId,
-        value: Math.max(0, Math.round((Math.min(Date.now(), f.end) - f.start) / 1000))
-      });
+      recordLocalFocus(state.focus);
       state.focus = null;
       saveLocal();
     }
   }
-  function begin(ref, minutes) {
-    read();
-    if (state.focus) {
-      showFocus();
-      return;
-    }
+  // A finished round stays available for its summary and +5, but is not a lock.
+  // read() records it once before an explicit start replaces it on either store.
+  function resumeRunningFocus(ref) {
+    var focus = read().focus;
+    if (!focus || !remaining()) return false;
+    showFocus();
+    if (focus.taskId !== (ref || "")) toast("มีรอบโฟกัสอยู่ จบรอบนี้ก่อนเริ่มรอบใหม่");
+    return true;
+  }
+  function begin(ref, minutes, title) {
+    if (resumeRunningFocus(ref)) return;
     var task = getTask(ref);
-    defineFocus(ref, task ? task.title : "โฟกัสอิสระ", minutes);
+    defineFocus(ref, title || (task ? task.title : "โฟกัสอิสระ"), minutes);
     render();
     showFocus();
   }
@@ -323,9 +342,11 @@
     if (x.period === "week")
       start.setDate(start.getDate() - (start.getDay() + 6) % 7);
     return state.events.filter(function (e) {
-      return e.type === "habit" && e.id === x.id && (!e.unit || e.unit===x.unit) && e.at >= start.getTime() && e.at <= now.getTime();
+      return e.id === x.id && e.at >= start.getTime() && e.at <= now.getTime() &&
+        ((e.type==="habit" && (!e.unit || e.unit===x.unit)) ||
+         (e.type==="focus" && window.Shadow.timedUnit(x.unit)));
     }).reduce(function (s, e) {
-      return s + (Number(e.value) || 0);
+      return s + (Number(e.value) || 0)/(e.type==="focus"?60:1);
     }, 0);
   }
   var amountForm = null;
@@ -341,7 +362,7 @@
       var base=family.find(function(u){return u.aliases.includes(key);});
       if (base) return {base:base,choices:family};
     }
-    var single={label:unit,size:1,presets:[1,2,5]};
+    var single={label:unit,size:1,presets:unit==="วินาที"?[10,20,30]:unit==="ครั้ง"?[1,5,10]:[1,2,5]};
     return {base:single,choices:[single]};
   }
   function quantityText(value) {
@@ -357,13 +378,13 @@
     return null;
   }
   function showHabitAmount(ref,editing) {
-    read();
+    // The dashboard already holds the displayed snapshot. Revalidate on save.
     var x=getHabit(ref);
     if(!x)return;
     var units=quantityUnits(x.unit),latest=lastHabitEntry(x);
     var previous=editing&&latest?latest:null;
     var initial=units.choices.find(function(u){return u.preferred;})||units.base;
-    amountForm={ref:ref,unit:x.unit,units:units,display:initial,previous:previous};
+    amountForm={ref:ref,unit:x.unit,units:units,display:initial,previous:previous,day:today()};
     var unitField=units.choices.length===1?'<span class="amount-unit">'+h(x.unit)+'</span>':
       '<label class="field">หน่วย<select id="amount-unit">'+units.choices.map(function(u,i){
         return '<option value="'+i+'"'+(u===initial?' selected':'')+'>'+h(u.label)+'</option>';
@@ -383,23 +404,43 @@
     var f=amountForm, n=Number(raw)*f.display.size/f.units.base.size;
     return isFinite(n)&&n>=0.000001&&n<=Number.MAX_SAFE_INTEGER?n:NaN;
   }
+  // A one-day quest adjustment does not change the underlying habit in the planner.
+  function amountTargets(x){
+    var g=state.realm, normal=Number(x.goal);
+    var daily=x.period==="day" && g?.date===today() ? Number(g.plan?.goals?.[x.id]||normal) : normal;
+    if(daily===normal)return {goal:normal,hint:""};
+    if(tab==="quests"||tab==="player")
+      return {goal:daily,hint:"เป้าปกติ "+quantityText(normal)+" "+x.unit};
+    return {goal:normal,hint:"เป้าเควสวันนี้ "+quantityText(daily)+" "+x.unit};
+  }
   function paintAmountPresets(){
-    var u=amountForm.display;
-    el("amount-presets").innerHTML=u.presets.map(function(n){
+    var f=amountForm,u=f.display,presets=el("amount-presets");
+    presets.innerHTML=u.presets.map(function(n){
       return btn("preset-amount",quantityText(n)+" "+u.label,"time-chip",String(n));
     }).join("");
+    var x=getHabit(f.ref);
+    if(!x||f.previous)return;
+    var goal=amountTargets(x).goal;
+    if(goal===Number(x.goal))return;
+    // Keep all standard choices. Only offer a remainder the selected unit can express.
+    var left=Math.round((goal-habitCount(x))*1e6)/1e6;
+    var n=Number((left*f.units.base.size/u.size).toFixed(6));
+    if(n<=0||u.presets.includes(n)||Math.abs(n*u.size/f.units.base.size-left)>1e-9)return;
+    presets.insertAdjacentHTML("beforeend",btn("preset-amount","ครบเป้าวันนี้ · "+quantityText(n)+" "+u.label,"time-chip",String(n)));
+    presets.lastElementChild.style.gridColumn="1 / -1";
   }
   function previewAmount(){
     var f=amountForm,x=getHabit(f.ref),n=entryAmount();
     if(!x)return;
-    var total=habitCount(x);
+    var total=habitCount(x),target=amountTargets(x);
     if(isFinite(n))total+=n-(f.previous?f.previous.event.value:0);
     el("amount-preview").textContent=(isFinite(n)?"หลังบันทึก ":"ยอดปัจจุบัน ")+quantityText(total)+
-      " / "+quantityText(x.goal)+" "+x.unit;
+      " / "+quantityText(target.goal)+" "+x.unit+(target.hint?" · "+target.hint:"");
     el("form-error").textContent="";
   }
   function saveHabitAmount(ref){
     if(modal!=="habit-amount"||!amountForm||amountForm.ref!==ref)return;
+    if(amountForm.day!==today())return render();
     var f=amountForm,n=entryAmount();
     if(!isFinite(n))return invalid("ใส่ปริมาณที่มากกว่า 0 เช่น 0.5 หรือ 500","habit-amount");
     read();
@@ -475,13 +516,20 @@
     var tasks = planned(), f = state.focus, heroTask = tasks[0], selected = filter === "now" ? tasks : state.tasks.filter(function (t) {
         return filter === "later" ? !t.done && t.date > today() : t.done;
       }).sort(taskSort);
-    var hero = f ? "<div class=\"hero-kicker\">" + (remaining() ? "กำลังโฟกัส" : "จบรอบโฟกัส") + "</div><h2>" + h(f.title) + "</h2><p class=\"hero-detail\">เหลือ <b id=\"hero-clock\">" + asClock(remaining()) + "</b> นาที</p><div class=\"hero-actions\">" + btn("focus", "ดูรอบโฟกัส", "hero-button", null, "clock") + "</div>" : heroTask ? "<div class=\"hero-kicker\">งานถัดไป</div><h2>" + h(heroTask.title) + "</h2><p class=\"hero-detail\">" + h(heroTask.note || taskMeta(heroTask)) + "</p><div class=\"hero-actions\">" + btn("quick-5", "เริ่ม 5 นาที", "hero-button", heroTask.id, "play") + btn("duration", "เลือกระยะเวลา", "hero-secondary", heroTask.id) + "</div>" : "<div class=\"hero-kicker\">รอบโฟกัส</div><h2>เริ่มทีละ 5 นาที</h2><p class=\"hero-detail\">จับเวลาอ่านหนังสือหรือทำงานของคุณ</p><div class=\"hero-actions\">" + btn("quick-5", "เริ่มโฟกัส", "hero-button", null, "play") + btn("duration", "เลือกระยะเวลา", "hero-secondary") + "</div>";
+    var hero;
+    if (f) {
+      var left = remaining();
+      hero = '<div class="hero-kicker">' + (left ? 'กำลังโฟกัส' : 'จบรอบโฟกัส') + '</div><h2>' + h(f.title) + '</h2>' +
+        (left ? '<p class="hero-detail">เหลือ <b id="hero-clock">' + asClock(left) + '</b> นาที</p>' : '') +
+        '<div class="hero-actions">' + btn("focus", left ? "ดูรอบโฟกัส" : "ดูผลรอบล่าสุด", "hero-button", null, "clock") +
+        (left ? '' : btn("duration", "เริ่มรอบใหม่", "hero-secondary")) + '</div>';
+    } else hero = heroTask ? "<div class=\"hero-kicker\">งานถัดไป</div><h2>" + h(heroTask.title) + "</h2><p class=\"hero-detail\">" + h(heroTask.note || taskMeta(heroTask)) + "</p><div class=\"hero-actions\">" + btn("quick-5", "เริ่ม 5 นาที", "hero-button", heroTask.id, "play") + btn("duration", "เลือกระยะเวลา", "hero-secondary", heroTask.id) + "</div>" : "<div class=\"hero-kicker\">รอบโฟกัส</div><h2>เริ่มทีละ 5 นาที</h2><p class=\"hero-detail\">จับเวลาอ่านหนังสือหรือทำงานของคุณ</p><div class=\"hero-actions\">" + btn("quick-5", "เริ่มโฟกัส", "hero-button", null, "play") + btn("duration", "เลือกระยะเวลา", "hero-secondary") + "</div>";
     return "<div class=\"title-line\"><div><p class=\"eyebrow\">" + h(fmtDay(new Date(), {
       weekday: "long",
       day: "numeric",
       month: "long",
       year: "numeric"
-    })) + "</p><h1 class=\"page-title\">วันนี้</h1></div></div><section class=\"hero\"><div class=\"hero-copy\">" + hero + "</div><img class=\"hero-art\" src=\"lockin-mark.webp\" alt=\"\"></section>" + streakPanel() + "<section class=\"section\"><div class=\"section-head\"><h2>รายการงาน</h2>" + btn("new-task", "เพิ่มงาน", "subtle-button", null, "plus") + "</div><div class=\"plain-group\" style=\"margin-bottom:10px\">" + [
+    })) + "</p><h1 class=\"page-title\">วันนี้</h1></div></div><section class=\"hero\"><div class=\"hero-copy\">" + hero + "</div><span class=\"atlas activity-art\" style=\"background-position:0 100%\" aria-hidden=\"true\"></span></section>" + streakPanel() + "<section class=\"section\"><div class=\"section-head\"><h2>รายการงาน</h2>" + btn("new-task", "เพิ่มงาน", "subtle-button", null, "plus") + "</div><div class=\"plain-group\" style=\"margin-bottom:10px\">" + [
       "now",
       "later",
       "done"
@@ -577,7 +625,7 @@
     else
       toast(msg);
     if (field) {
-      var control = overlay.querySelector('[data-act="pick-time"][data-id="' + field + '"]') || el(field);
+      var control = overlay.querySelector('[data-picker="' + field + '"], [data-act="pick-time"][data-id="' + field + '"]') || el(field);
       if (control) control.focus();
     }
     return false;
@@ -709,10 +757,7 @@
     sheet("delete-confirm", "ลบ" + (kind === "task" ? "งาน" : "กิจวัตร") + "นี้?", "<p>" + h(x.title) + "</p><p class=\"small-spaced\">ประวัติที่บันทึกไว้จะยังดูย้อนหลังได้</p><div class=\"actions\">" + btn("confirm-delete-" + kind, "ยืนยันลบ", "primary", ref) + btn("close", "ยกเลิก", "secondary") + "</div>", ref);
   }
   function showDuration(ref) {
-    if (state.focus) {
-      showFocus();
-      return;
-    }
+    if (resumeRunningFocus(ref)) return;
     var t = getTask(ref);
     sheet("duration", "เวลาโฟกัส", '<p class="time-context">' + h(t ? t.title : "โฟกัสอิสระ") +
       '</p>' + durationFields("focus-minutes", 25, 240, [5,15,25,50]) + footer("start-custom", "เริ่มโฟกัส", null, ref), ref);
@@ -730,6 +775,16 @@
       chip.setAttribute("aria-pressed", Number(chip.dataset.id) === Number(field.value));
     });
   }
+  // Reflect the existing timer without scheduling any extra ticks.
+  function paintClock(seconds) {
+    var clock = el("focus-clock"), f = state.focus;
+    if (!clock || !f) return;
+    var label = asClock(seconds);
+    if (clock.textContent !== label) clock.textContent = label;
+    var duration = Math.max(1, (f.end - f.start) / 1000);
+    clock.style.setProperty("--left", Math.min(1, seconds / duration) + "turn");
+    clock.classList.toggle("finished", seconds === 0);
+  }
   function showFocus() {
     var f = state.focus;
     if (!f) {
@@ -738,7 +793,11 @@
       return;
     }
     var expired = remaining() === 0;
-    sheet("focus", expired ? "จบรอบโฟกัส" : "รอบโฟกัส", "<p class=\"focus-title\">" + h(f.title) + "</p><div class=\"clock\" id=\"focus-clock\">" + asClock(remaining()) + "</div><p class=\"caption center\" id=\"focus-status\">" + (expired ? "ครบเวลาที่ตั้งไว้แล้ว" : "วางมือถือแล้วกลับมาดูเวลาที่เหลือได้") + "</p><div class=\"actions center\">" + btn("end-options", expired ? "บันทึกรอบนี้" : "จบรอบนี้", "primary") + btn("extend", "เพิ่ม 5 นาที", "secondary") + "</div>");
+    var status = expired ? "ครบเวลาที่ตั้งไว้แล้ว" : "วางมือถือแล้วกลับมาดูเวลาที่เหลือได้";
+    if (!expired && Object.keys(state.rules.apps).length && guardOn())
+      status = "เวลาพักดูยังนับเป็นเวลาโฟกัส";
+    sheet("focus", expired ? "จบรอบโฟกัส" : "รอบโฟกัส", "<p class=\"focus-title\">" + h(f.title) + "</p><div class=\"clock\" id=\"focus-clock\" role=\"timer\">" + asClock(remaining()) + "</div><p class=\"caption center\" id=\"focus-status\">" + status + "</p><div class=\"actions center\">" + btn("end-options", expired ? "บันทึกรอบนี้" : "จบรอบนี้", "primary") + btn("extend", "เพิ่ม 5 นาที", "secondary") + "</div>");
+    paintClock(remaining());
   }
   function endOptions() {
     var f = state.focus;
@@ -834,7 +893,7 @@
     var rules = state.rules, apps = Object.keys(rules.apps), enabled = guardOn();
     return "<div class=\"title-line\"><div><h1 class=\"page-title\">กฎแอป</h1><p class=\"small-spaced\">เลือกแอปที่อยากหยุดคิดสักนิดก่อนเปิด</p></div></div>" + guardStatus(enabled) + "<div class=\"section\"><div class=\"section-head\"><h2>แอปที่อยากลด <span class=\"mini-count\">" + apps.length + "</span></h2>" + btn("apps", "เลือกแอป", "subtle-button", null, "plus") + "</div><div class=\"task-list\">" + (apps.length ? apps.map(function (p) {
       return appRuleRow(p, rules.apps[p]);
-    }).join("") : "<p class=\"empty-line\">ยังไม่ได้เลือกแอป · เพิ่ม TikTok, Facebook, IG หรือแอปอื่นบนเครื่องได้</p>") + "</div></div><div class=\"section\"><div class=\"section-head\"><h2>เวลาพักร่วมกัน</h2></div><button class=\"option fill\" data-act=\"break-settings\"><span class=\"icon-soft peach\">" + icon("clock") + "</span><span class=\"row-main\"><strong>" + h(rules.breakMinutes || 5) + " นาทีเป็นค่าเริ่มต้น</strong><small>ปรับระยะเวลาของแต่ละรอบได้ที่หน้าคั่น</small></span>" + icon("right") + "</button></div>";
+    }).join("") : "<p class=\"empty-line\">ยังไม่ได้เลือกแอป · เพิ่ม TikTok, Facebook, IG หรือแอปอื่นบนเครื่องได้</p>") + "</div></div><div class=\"section\"><div class=\"section-head\"><h2>เวลาพักดู</h2></div><button class=\"option fill\" data-act=\"break-settings\"><span class=\"icon-soft peach\">" + icon("clock") + "</span><span class=\"row-main\"><strong>" + h(rules.breakMinutes || 5) + " นาทีเป็นค่าเริ่มต้น</strong><small>ปรับระยะเวลาของแต่ละรอบได้ที่หน้าคั่น</small></span>" + icon("right") + "</button></div>";
   }
   function appsPicker() {
     appList = appNames().slice().sort(function (a, b) {
@@ -869,44 +928,108 @@
     put("rules", Object.assign({}, state.rules, { apps: apps }));
   }
   function showBreak() {
-    sheet("break", "เวลาพักเริ่มต้น", '<p class="time-context">ใช้ร่วมกันระหว่างแอปที่คั่น คุณเปลี่ยนเวลาสำหรับแต่ละรอบที่หน้าคั่นได้</p>' +
+    sheet("break", "เวลาพักเริ่มต้น", '<p class="time-context">นอกรอบโฟกัส แอปที่คั่นใช้เวลาพักร่วมกัน</p>' +
+      '<p class="time-context">ระหว่างโฟกัส พักได้เฉพาะแอปที่เปิดและไม่เกินเวลาที่เหลือ ตัวจับเวลาโฟกัสยังเดินต่อ</p>' +
       durationFields("break-min", Number(state.rules.breakMinutes) || 5, 120, [5,10,15,30]) + footer("save-break", "บันทึก"));
   }
   function settings() {
     var rules = state.rules, n = notifsOn();
     sheet("settings", "การแจ้งเตือน", "<div class=\"setting-group\"><h3>การแจ้งเตือนของเครื่อง</h3><p class=\"small\">" + (n ? "เปิดรับการแจ้งเตือนแล้ว" : "อนุญาตให้ Lock In เตือนงาน กิจวัตร และสรุปบันทึก") + "</p>" + (n ? "" : btn("notifications", "อนุญาตการแจ้งเตือน", "secondary")) + "</div>" + inputField("daily-time", "เวลาแจ้งสรุปวัน และสรุปเดือนเมื่อขึ้นเดือนใหม่", "time", rules.dailyTime) + "<label class=\"line-toggle\"><input type=\"checkbox\" id=\"daily-on\" " + (rules.dailyTime ? "checked" : "") + ">แจ้งเตือนสรุป</label><div class=\"fields-2\">" + inputField("quiet-start", "เงียบตั้งแต่", "time", rules.quietStart) + inputField("quiet-end", "จนถึง", "time", rules.quietEnd) + "</div><p class=\"caption\">ช่วงเงียบใช้กับการเตือนงานและกิจวัตร</p>" + footer("save-settings", "บันทึกการตั้งค่า"));
   }
-  function render() {
-    read();
+  function showDashboard(html) {
+    // Only the quest tab is a passive dashboard (no editable fields).
+    // On updates retain the portrait, effects and unchanged quest cards.
+    var hero=page.querySelector(".r-hero");
+    if(!hero || tab!=="quests"){page.innerHTML=html;return;}
+    var next=document.createElement("template");
+    next.innerHTML=html;
+    var nextHero=next.content.querySelector(".r-hero");
+    if(!nextHero){page.innerHTML=html;return;}
+    if(hero.dataset.look!==nextHero.dataset.look)hero.replaceWith(nextHero);
+    else {
+      for(const sel of [".r-tools",".r-profile"]){
+        const old=hero.querySelector(sel), fresh=nextHero.querySelector(sel);
+        if(!old.isEqualNode(fresh))old.replaceWith(fresh);
+      }
+    }
+    var body=page.querySelector(".quest-inner"), freshBody=next.content.querySelector(".quest-inner");
+    var existing=new Map(Array.from(body.querySelectorAll(".mission"),m=>[m.dataset.quest,m]));
+    var cursor=body.firstElementChild;
+    for(const element of Array.from(freshBody.children)){
+      const isCard=element.matches(".mission");
+      const candidate=isCard?existing.get(element.dataset.quest):cursor;
+      const row=candidate && candidate.isEqualNode(element)?candidate:element;
+      if(row!==cursor){
+        if(cursor && candidate===cursor)cursor.replaceWith(row);
+        else body.insertBefore(row,cursor);
+      }
+      cursor=row.nextElementSibling;
+    }
+    while(cursor){const old=cursor;cursor=cursor.nextElementSibling;old.remove();}
+  }
+  var widgetCache="";
+  function updateWidget(){
+    if(!bridge||!bridge.updateWidget)return;
+    const json=JSON.stringify(shadow.widget()||{});
+    if(widgetCache!==json){bridge.updateWidget(json);widgetCache=json;}
+  }
+  function render(fresh=false) {
+    if(fresh!==true)read();
+    if(modal==="habit-amount" && amountForm?.day!==today()){
+      closeSheet();
+      toast("เริ่มวันใหม่แล้ว เปิดบันทึกอีกครั้งเพื่อใช้เป้าของวันนี้");
+    }
+    var game = shadow.refresh(state);
+    var rpg = tab === "quests" || tab === "player";
+    document.body.dataset.tab = tab;
+    document.body.classList.toggle("shadow", rpg);
+    document.body.classList.toggle("welcome", rpg && !game);
     document.querySelectorAll(".tabbar button").forEach(function (b) {
       if (b.dataset.tab === tab)
         b.setAttribute("aria-current", "page");
       else
         b.removeAttribute("aria-current");
-      b.querySelectorAll("[data-icon]").forEach(function (s) {
-        s.innerHTML = "";
-      });
     });
-    if (tab === "journal") {
+    if (rpg) {
+      showDashboard(shadow.screen(tab));
+    } else if (tab === "journal") {
       if (!el("journal-content"))
         page.innerHTML = "<section id=\"journal-content\"></section>";
+      var journalData=window.Shadow.withMinutes(state);
       if (typeof window.renderJournal === "function")
-        window.renderJournal(el("journal-content"), state, journalRoute);
+        window.renderJournal(el("journal-content"), journalData, journalRoute);
       else if (window.PordeeJournal)
-        window.PordeeJournal.render(el("journal-content"), state, journalRoute);
+        window.PordeeJournal.render(el("journal-content"), journalData, journalRoute);
     } else {
       page.innerHTML = tab === "rules" ? rulesPage() : todayPage();
     }
     paintIcons(document);
+    updateWidget();
   }
   function routeNative(route) {
     if (!route)
       return false;
     var at = route.indexOf(":"), ref = at >= 0 ? route.slice(at + 1) : "";
+    if(route==="widget"||route==="widget-train"||route==="widget-player"||route.startsWith("widget-item:")){
+      go(route==="widget-player"&&state.realm?"player":"quests");
+      if(!state.realm)return true;
+      if(route==="widget-train")shadow.action("plus-train");
+      if(route.startsWith("widget-item:")){
+        const item=shadow.widget().items.find(x=>x.id===ref);
+        if(item)handle(item.timed?"rpg-time":"habit-plus",ref);
+      }
+      return true;
+    }
     if (route === "focus") {
-      go("today");
+      go(state.realm ? "quests" : "today");
       if (state.focus)
         showFocus();
+      return true;
+    }
+    if (route.startsWith("trial:")) {
+      go("quests");
+      var trial = state.realm && state.realm.trial;
+      if (trial && trial.id===ref && trial.stage==="final") shadow.action("trial");
       return true;
     }
     if (route.startsWith("start:")) {
@@ -940,10 +1063,11 @@
   }
   function onResume() {
     read();
+    updateStarter();
     var route = bridge ? bridge.takeRoute() : "";
     if (routeNative(route))
       return;
-    render();
+    render(true);
     if (modal === "focus") {
       showFocus();
     } else if (modal === "apps") {
@@ -961,6 +1085,8 @@
     sheet("add", "เพิ่มในวันนี้", "<div class=\"options\"><button class=\"option\" data-act=\"new-task\"><span class=\"icon-soft\">" + icon("task") + "</span><span class=\"row-main\"><strong>งาน</strong><small>สิ่งที่ต้องทำให้เสร็จ เช่น อ่านบทที่ 3</small></span>" + icon("right") + "</button><button class=\"option\" data-act=\"new-habit\"><span class=\"icon-soft peach\">" + icon("leaf") + "</span><span class=\"row-main\"><strong>กิจวัตร</strong><small>สิ่งที่ทำซ้ำ เช่น ดื่มน้ำหรือออกกำลังกาย</small></span>" + icon("right") + "</button></div>");
   }
   function handle(action, ref) {
+    if (action === "nav-quests" || action === "nav-player") return go(action.substring(4));
+    if (action.indexOf("rpg-") === 0) return shadow.action(action.substring(4),ref);
     switch (action) {
     case "pick-time":
       openTimePicker(ref);
@@ -1095,7 +1221,13 @@
         bridge.extendFocus(5);
         read();
       } else if (state.focus) {
-        state.focus.end = Math.max(Date.now(), state.focus.end) + 300000;
+        var extendAt = Date.now();
+        if (extendAt >= state.focus.end) {
+          recordLocalFocus(state.focus);
+          state.focus.start=extendAt;
+          state.focus.recorded=false;
+        }
+        state.focus.end = Math.max(extendAt, state.focus.end) + 300000;
         saveLocal();
       }
       render();
@@ -1162,6 +1294,10 @@
         invalid("กรอกทั้งเวลาเริ่มและเวลาสิ้นสุดช่วงเงียบ", quietStart ? "quiet-end" : "quiet-start");
         break;
       }
+      if (quietStart && quietStart === quietEnd) {
+        invalid("เลือกเวลาเริ่มและสิ้นสุดให้ต่างกัน หรือล้างเวลาทั้งคู่เพื่อปิดช่วงเงียบ", "quiet-end");
+        break;
+      }
       read();
       put("rules", Object.assign({}, state.rules, {
         dailyTime: el("daily-on").checked ? daily : "",
@@ -1198,6 +1334,10 @@
     }
   });
   document.addEventListener("change", function (e) {
+    if(e.target.id==="use-existing") {
+      var cards=document.querySelector(".preset-grid");
+      if(cards)cards.classList.toggle("using-existing",!!e.target.value);
+    }
     if(e.target.id==="amount-unit"){
       var f=amountForm;
       f.display=f.units.choices[e.target.value];
@@ -1211,6 +1351,7 @@
   }
   overlay.addEventListener("focusin", selectClockDigits);
   function back() {
+    if (pickers.back()) return true;
     if (closeTimePicker(false)) return true;
     if (window.PordeeJournal && window.PordeeJournal.closeDialog && window.PordeeJournal.closeDialog())
       return true;
@@ -1218,8 +1359,8 @@
       closeSheet();
       return true;
     }
-    if (tab !== "today") {
-      go("today");
+    if (tab !== "quests") {
+      go("quests");
       return true;
     }
     return false;
@@ -1229,7 +1370,7 @@
     if (e.key === "Escape" && back())
       e.preventDefault();
     if (e.key === "Tab" && modal) {
-      var nodes = overlay.querySelector(".sheet:not([hidden])").querySelectorAll("button:not([disabled]),input:not([type=hidden]):not([disabled]),textarea,select");
+      var nodes = overlay.querySelector(".sheet:not([hidden])").querySelectorAll("button:not([disabled]),input:not([hidden]):not([type=hidden]):not([disabled]),textarea,select:not([hidden])");
       if (!nodes.length)
         return;
       var first = nodes[0], last = nodes[nodes.length - 1];
@@ -1251,6 +1392,7 @@
       lastDate = nowDay;
       render();
     }
+    shadow.tick();
     if (!state || !state.focus) {
       prevSec = -1;
       return;
@@ -1258,8 +1400,7 @@
     var sec = remaining();
     if (el("hero-clock"))
       el("hero-clock").textContent = asClock(sec);
-    if (el("focus-clock"))
-      el("focus-clock").textContent = asClock(sec);
+    paintClock(sec);
     if (sec === 0 && prevSec !== 0) {
       if (bridge) read();
       render();
@@ -1268,7 +1409,29 @@
     }
     prevSec = sec;
   }, 500);
-  window.Pordee = { toast: toast };
+  var pickers = window.createLockInPickers({h:h,state:function(){return state;},today:today});
+  var shadow = window.createShadowView({
+    h, el, icon, btn, toast, put, read, sheet, closeSheet, id, today, fmtDay, render, go,
+    getHabit, taskDetail, habitEditor, taskEditor, showHabitAmount, inputField, quantityText,
+    begin, showFocus, asClock, remaining, handle, invalid, offerReminderPermission,
+    state: function(){return state;},
+    updatePlan: function(game,habits){
+      if(bridge)bridge.savePlan(JSON.stringify(game),JSON.stringify(habits));
+      else {state.realm=game;state.habits=habits;saveLocal();}
+    },
+    recordSet: function(game,event){
+      if(bridge)return bridge.recordSet(JSON.stringify(game),JSON.stringify(event));
+      const stored=parse(localStorage.getItem("pordee-demo"),null);
+      if(stored?.realm?.training?.token!==event.session)return false;
+      stored.events.push(event);stored.realm=game;state=stored;saveLocal();
+      return true;
+    },
+    save: function(game){
+      if (bridge) bridge.put("realm", JSON.stringify(game));
+      else {state.realm=game;saveLocal();}
+    }
+  });
+  window.Pordee = { toast: toast, enhance: pickers.enhance };
   window.onNativeResume = onResume;
   window.onNativeBack = back;
   onResume();
